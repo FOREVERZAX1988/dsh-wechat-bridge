@@ -3751,7 +3751,7 @@ def main():
                                     time.sleep(1.2)
                                     log("窗口已最大化，准备引用回复")
                                 _cfgq = _读json(os.path.join(HOME_DIR, "wechat-bridge-config.json"), {}) or {}
-                                _方式 = str(_cfgq.get("群里回复方式") or "quote").strip()
+                                _方式 = str(_cfgq.get("群里回复方式") or "at_text").strip()   # at_text=直接文字@（秒发、一定成功）；quote=试真引用（41 秒）
                                 _信息 = _最后一句.get(chat) or {}
                                 _谁 = str(_信息.get("sender") or "").strip()
                                 _原文 = str(_信息.get("text") or "").strip()
