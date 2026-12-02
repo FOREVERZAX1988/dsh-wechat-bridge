@@ -2459,7 +2459,13 @@ def main():
             pack = os.path.dirname(dbp)
             try:
                 con = sqlite3.connect(dbp)
-                for path, cap, kw, fn in con.execute("select path, caption, keywords, file_name from memes"):
+                con.row_factory = sqlite3.Row
+                列名 = [r[1] for r in con.execute("PRAGMA table_info(memes)")]
+                有隔离 = "隔离" in 列名
+                for 行 in con.execute("select * from memes"):
+                    if 有隔离 and (行["隔离"] or 0):
+                        continue          # 人设不符的，已经隔离，别再拿出来用
+                    path, cap, kw, fn = 行["path"], 行["caption"], 行["keywords"], 行["file_name"]
                     absp = os.path.join(pack, str(path).replace("/", os.sep))
                     if not os.path.exists(absp):
                         continue
