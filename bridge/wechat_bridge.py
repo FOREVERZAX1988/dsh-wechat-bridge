@@ -3740,6 +3740,16 @@ def main():
                         # （2026-12-02 主人要求）。引用失败就退 @，再失败才裸发。
                         if 序号 == 0 and str(chat).endswith("@chatroom"):
                             try:
+                                # 小窗口时布局校准全是错的（实测 636×460 下 open_chat 都点不中），
+                                # 要引用就先最大化，再打开会话
+                                import win32gui as _wg
+                                import win32con as _wc
+
+                                _h = _微信窗口句柄()
+                                if _h and not _wg.IsZoomed(_h):
+                                    _wg.ShowWindow(_h, _wc.SW_MAXIMIZE)
+                                    time.sleep(1.2)
+                                    log("窗口已最大化，准备引用回复")
                                 _cfgq = _读json(os.path.join(HOME_DIR, "wechat-bridge-config.json"), {}) or {}
                                 _方式 = str(_cfgq.get("群里回复方式") or "quote").strip()
                                 _信息 = _最后一句.get(chat) or {}
@@ -3752,7 +3762,9 @@ def main():
                                         ok = 试(lambda g, t=一, w=chat: g.quote_msg(t, w, None, False), "引用发送")
                                         if ok:
                                             log("引用发送成功：@%s" % _谁)
-                                    if not ok and _方式 in ("quote", "引用", "at") and _谁:
+                                    # 真 @ 靠 OCR 认成员列表，这台机器上认不出带外文的昵称，
+                                    # 而且打字触发不了 @ 弹层（2026-12-02 反复验证）——只在纯英文昵称时试一次
+                                    if not ok and _方式 in ("quote", "引用", "at") and _谁 and re.fullmatch(r"[A-Za-z0-9_.\-]{2,20}", _谁):
                                         ok = 试(lambda g, t=一, w=chat, s=_谁: g.at_member(s, t, w, False), "@发送")
                                         if ok:
                                             log("@发送成功：@%s" % _谁)
