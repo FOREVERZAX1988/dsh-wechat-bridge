@@ -3747,7 +3747,9 @@ def main():
                                 _原文 = str(_信息.get("text") or "").strip()
                                 if _方式 != "off" and (_谁 or _原文):
                                     if _方式 in ("quote", "引用"):
-                                        ok = 试(lambda g, t=一, w=chat, s=_原文[:15]: g.quote_msg(t, w, s or None, False), "引用发送")
+                                        # target_text 传 None = 引用「最近一条消息」，不走 OCR 找文案
+                                        # —— 传文案时 OCR 认不出英文（2026-12-02 实测失败），传 None 一次就成（41 秒）
+                                        ok = 试(lambda g, t=一, w=chat: g.quote_msg(t, w, None, False), "引用发送")
                                         if ok:
                                             log("引用发送成功：@%s" % _谁)
                                     if not ok and _方式 in ("quote", "引用", "at") and _谁:
