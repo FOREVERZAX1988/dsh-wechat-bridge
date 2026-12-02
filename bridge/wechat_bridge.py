@@ -3750,10 +3750,16 @@ def main():
                                         ok = 试(lambda g, t=一, w=chat, s=_原文[:15]: g.quote_msg(t, w, s or None, False), "引用发送")
                                         if ok:
                                             log("引用发送成功：@%s" % _谁)
-                                    if not ok and _谁:
+                                    if not ok and _方式 in ("quote", "引用", "at") and _谁:
                                         ok = 试(lambda g, t=一, w=chat, s=_谁: g.at_member(s, t, w, False), "@发送")
                                         if ok:
                                             log("@发送成功：@%s" % _谁)
+                                    if not ok and _谁:
+                                        # UI 的引用/@ 不可靠（OCR 认不出英文内容和带外文的昵称，
+                                        # 2026-12-02 实测两次都失败）→ 退成「文字开头写 @昵称 」，
+                                        # 不是真 mention（不会提醒对方），但一眼看得出在回谁。
+                                        一 = "@%s %s" % (_谁, 一)
+                                        log("改用文字 @：%s" % 一[:30])
                             except Exception as _e:
                                 log("引用/@ 发送出错（退回裸发）：%r" % (_e,))
                                 ok = False
