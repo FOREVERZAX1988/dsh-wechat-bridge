@@ -1790,6 +1790,7 @@ def 收集表情包(图片路径, 来自=""):
                      ("stickers/" + 文件名, "群友发来的表情包", "表情 表情包 群友", 文件名))
         conn.commit()
         log("表情库：收了一张（%s），现在共 %d 张" % (来自[:12] or "群里", conn.execute("SELECT count(*) FROM memes").fetchone()[0]))
+        _后台整理表情()
     finally:
         conn.close()
     try:
@@ -3735,7 +3736,28 @@ def main():
                         # 回车/Invoke（按钮一直没被点亮），只会白等 6 秒再退回前台。
                         # 想继续调：设 DSH_WECHAT_BG_SEND=1 打开，看日志里的「后台通道：」。
                         ok = False
-                        if 后台发送开:
+                        # 群里第一条尽量「引用对方那条」或「@对方」——不然一群人聊天看不出在回谁
+                        # （2026-12-02 主人要求）。引用失败就退 @，再失败才裸发。
+                        if 序号 == 0 and str(chat).endswith("@chatroom"):
+                            try:
+                                _cfgq = _读json(os.path.join(HOME_DIR, "wechat-bridge-config.json"), {}) or {}
+                                _方式 = str(_cfgq.get("群里回复方式") or "quote").strip()
+                                _信息 = _最后一句.get(chat) or {}
+                                _谁 = str(_信息.get("sender") or "").strip()
+                                _原文 = str(_信息.get("text") or "").strip()
+                                if _方式 != "off" and (_谁 or _原文):
+                                    if _方式 in ("quote", "引用"):
+                                        ok = 试(lambda g, t=一, w=chat, s=_原文[:15]: g.quote_msg(t, w, s or None, False), "引用发送")
+                                        if ok:
+                                            log("引用发送成功：@%s" % _谁)
+                                    if not ok and _谁:
+                                        ok = 试(lambda g, t=一, w=chat, s=_谁: g.at_member(s, t, w, False), "@发送")
+                                        if ok:
+                                            log("@发送成功：@%s" % _谁)
+                            except Exception as _e:
+                                log("引用/@ 发送出错（退回裸发）：%r" % (_e,))
+                                ok = False
+                        if not ok and 后台发送开:
                             ok = _后台发送一段(一, chat)
                         if not ok:
                             ok = 试(lambda g, t=一: g.send_msg(t, chat, True), "发文字")
@@ -4484,6 +4506,8 @@ def main():
                         log("冲刷消息出错：", traceback.format_exc(limit=2))
             except Exception:
                 pass
+
+    _最后一句 = {}      # chat -> {"sender": 昵称, "text": 原文}，群里回复时用来引用 / @
 
     def _处理一条(msg, listener):
         try:
