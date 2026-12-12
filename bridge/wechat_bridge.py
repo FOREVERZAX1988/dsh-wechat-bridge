@@ -1748,6 +1748,21 @@ def 更新表情库(要几张=3):  # 当前默认不调度：网上搜图质量�
             pass
     return 新增
 
+def _后台整理表情():
+    """收到新表情后，后台跑一遍打分脚本（只处理没打过分的），人设不符的自动隔离。"""
+    try:
+        脚本 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "整理表情库.py")
+        if not os.path.exists(脚本):
+            return
+        import sys as _sys
+
+        环境 = dict(os.environ)
+        环境["PYTHONIOENCODING"] = "utf-8"
+        subprocess.Popen([_sys.executable, 脚本], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=环境, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | 0x00000008)
+    except Exception as e:
+        log("后台整理表情失败：%r" % (e,))
+
 def 收集表情包(图片路径, 来自=""):
     """把群友发来的表情包收进本地库（自动更新表情库的主力）。
     没有识别描述，就用「群友发来的表情」当说明，配合 [表情] 随机发的用法。"""
@@ -1965,12 +1980,6 @@ def 记忆_总结(chat_id):
         if not 待:
             return
         cfg = _读json(os.path.join(HOME_DIR, "wechat-bridge-config.json"), {})
-        key = str(cfg.get("视觉密钥") or "").strip() or str(os.environ.get("DEEPSEEK_API_KEY") or "").strip()
-        if not key:
-            if not MEM_STATE["warned"]:
-                MEM_STATE["warned"] = True
-                log("记忆：没有可用的 DeepSeek 密钥，长期记忆先不更新")
-            return
         记录 = "\n".join("%s %s[%s]：%s" % (x["t"], x["who"], x["uid"], x["text"]) for x in 待)
         主人们 = "、".join([str(x) for x in (cfg.get("主人") or [])]) or "（没配）"
         提示 = (
@@ -1982,26 +1991,7 @@ def 记忆_总结(chat_id):
             "注意：主人本人的 wxid 是 %s —— 记录里这个 id 说的话就是主人说的，不要把他写成外人。\n\n"
             "【旧档案】%s\n【新记录】\n%s" % (主人们, (c.get("summary") or "（还没有）"), 记录)
         )
-        body = json.dumps(
-            {"model": "deepseek-flash", "messages": [{"role": "user", "content": 提示}],
-             "max_tokens": 900, "thinking": {"type": "disabled"}},
-            ensure_ascii=False,
-        ).encode("utf-8")
-        req = urllib.request.Request(
-            "https://api.deepseek.com/chat/completions", data=body,
-            headers={"content-type": "application/json", "authorization": "Bearer " + key},
-            method="POST")
-        with urllib.request.urlopen(req, timeout=90) as r:
-            出 = json.loads(r.read().decode("utf-8") or "{}")
-        文 = ((出.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        文 = 文.strip()
-        if 文.startswith("```"):
-            文 = re.sub(r"^```(?:json)?\s*|\s*```$", "", 文, flags=re.S)
-        起 = 文.find("{")
-        止 = 文.rfind("}")
-        if 起 >= 0 and 止 > 起:
-            文 = 文[起:止 + 1]
-        新 = json.loads(文)
+        新 = _llm_json(提示, 900)
         with MEM_LOCK:
             if 新.get("chat_summary"):
                 ch = MEM["chats"].setdefault(chat_id, {})
@@ -2033,19 +2023,34 @@ def 记忆_总结(chat_id):
 # 根本攒不够 12 条。这里再加一条按天跑的：把当天所有聊天记录压进档案，
 # 每个人记一行「今天他说了什么」，只留最近 7 天。
 
-def _llm_json(提示, 最大=1500):
-    """调 DeepSeek，回来一个 JSON 对象。密钥跟看图共用那个。"""
+def _总结设置():
+    """总结/记忆用哪个模型。2026-12-12 修：以前硬编码成 api.deepseek.com + 视觉密钥，
+    而视觉密钥早就换成硅基流动的 key 了 → 天天 401，长期记忆一直没更新。
+    现在优先用专门的 总结地址/总结模型/总结密钥，没配就跟着视觉那套走（同 provider、换文本模型）。"""
     cfg = _读json(os.path.join(HOME_DIR, "wechat-bridge-config.json"), {})
-    key = str(cfg.get("视觉密钥") or "").strip() or str(os.environ.get("DEEPSEEK_API_KEY") or "").strip()
-    if not key:
-        raise RuntimeError("没有可用的 DeepSeek 密钥")
-    body = json.dumps(
-        {"model": "deepseek-flash", "messages": [{"role": "user", "content": 提示}],
-         "max_tokens": 最大, "thinking": {"type": "disabled"}},
-        ensure_ascii=False,
-    ).encode("utf-8")
+    地址 = str(cfg.get("总结地址") or "").strip()
+    模型 = str(cfg.get("总结模型") or "").strip()
+    密钥 = str(cfg.get("总结密钥") or "").strip()
+    if 地址 and 模型 and 密钥:
+        return 地址.rstrip("/"), 模型, 密钥
+    视址 = str(cfg.get("视觉地址") or "").strip() or "https://api.deepseek.com"
+    视键 = str(cfg.get("视觉密钥") or "").strip() or str(os.environ.get("DEEPSEEK_API_KEY") or "").strip()
+    if not 视键:
+        raise RuntimeError("没有可用的模型密钥（视觉密钥/总结密钥都空）")
+    if "siliconflow" in 视址:
+        return 视址.rstrip("/"), (模型 or "Qwen/Qwen3-8B"), 视键
+    return "https://api.deepseek.com", (模型 or "deepseek-flash"), 视键
+
+
+def _llm_json(提示, 最大=1500):
+    """调文本模型，回来一个 JSON 对象。"""
+    地址, 模型, key = _总结设置()
+    payload = {"model": 模型, "messages": [{"role": "user", "content": 提示}], "max_tokens": 最大}
+    if "deepseek.com" in 地址:
+        payload["thinking"] = {"type": "disabled"}
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
-        "https://api.deepseek.com/chat/completions", data=body,
+        地址 + "/chat/completions", data=body,
         headers={"content-type": "application/json", "authorization": "Bearer " + key},
         method="POST")
     with urllib.request.urlopen(req, timeout=120) as r:
