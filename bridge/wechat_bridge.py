@@ -958,7 +958,7 @@ def 问候线程(类型="晚安"):
             if cfg.get(键开) is not False:
                 时 = float(cfg.get(键时) if cfg.get(键时) not in (None, "") else 默认时)
                 现在 = time.localtime()
-                if 现在.tm_hour == int(时) and 现在.tm_min < 5 and not _问候已发(记录):
+                if int(round(时 * 60)) <= (现在.tm_hour * 60 + 现在.tm_min) < int(round(时 * 60)) + 5 and not _问候已发(记录):
                     _记问候(记录, 0)
                     对象 = 晚安对象()
                     log("%s播报开始：%d 个对象" % (类型, len(对象)))
@@ -994,7 +994,7 @@ def 晚安线程():
                 时 = float(cfg.get("晚安时刻") if cfg.get("晚安时刻") not in (None, "") else 静默_起)
                 现在 = time.localtime()
                 今天 = time.strftime("%Y-%m-%d", 现在)
-                if 现在.tm_hour == int(时) and 现在.tm_min < 5 and not _晚安已发(今天):
+                if int(round(时 * 60)) <= (现在.tm_hour * 60 + 现在.tm_min) < int(round(时 * 60)) + 5 and not _晚安已发(今天):
                     _记晚安(今天, 0)      # 先占位，防止重复触发
                     对象 = 晚安对象()
                     log("晚安播报开始：%d 个对象" % len(对象))
