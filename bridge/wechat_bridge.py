@@ -2266,7 +2266,9 @@ _AT_TAG = re.compile(r"@[^\s@]{1,24}\s?")
 
 def clean_text(text):
     t = _MENTION_ID.sub("", text or "")
-    t = _AT_TAG.sub("", t)
+    # 2026-12-26 修：以前把 @昵称 全删了，群里那种「@某某 ←评价」的长通知就只剩
+    # 「←凉透了 ↑隔空性骚扰 ←憋着不说话…」，模型看不懂就当成图片/截图（主人说的
+    # 「总把长通知当图片」）。@昵称 是通知的主体，不能删。
     return " ".join(t.split()).strip()
 
 
